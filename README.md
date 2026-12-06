@@ -119,40 +119,15 @@ Neurio allows 144 authorized requests per hour. Harvest and tail space their cal
 
 Cloud failures appear in the `cloud_ingest` section of `/api/v1/status` and nowhere else — they never affect the MQTT subscriber or the read API. `NEURIO_CLOUD_API_BASE` defaults to `https://api.neur.io/v1` and accepts plain http only for a loopback host, so a local test server can stand in for the cloud.
 
-## Deploy with Docker Compose
+## Deploy
 
-`compose.mqtt.yml` is the deployment. It sets `SOURCE_MODE=mqtt`, `MQTT_HOURLY_TOPIC=neurio/hourly/energy`, and `MQTT_ACK_TOPIC=neurio/hourly/ack`. It also passes the cloud-ingest variables through from `.env` (`NEURIO_CLIENT_ID`, `NEURIO_CLIENT_SECRET`, `NEURIO_GRANT_TYPE`, `NEURIO_CLOUD_SENSOR_ID`, and the `NEURIO_CLOUD_*` knobs), so the standalone deployment enables cloud ingest the same way the process configuration does: set the client id and the secret, and the syncer starts with the recorder.
+On CT105 (`docker.lan`, `192.168.86.5`) the recorder is a Dockhand git stack. The compose file for that stack lives in `loucks1/DockhandStacks`. It uses the image tag `neurio-lan-collector:local` and does not build. Deploy a commit as root on that host with `scripts/deploy.sh`. The script fetches the commit, backs up SQLite, builds `:local`, and recreates the stack through the Dockhand API. It does not run `docker compose` from `/opt`. See [docs/DEPLOY.md](docs/DEPLOY.md).
 
-Broker host and port come from the environment, defaulting to `192.168.86.7` and `1883`. `MQTT_USERNAME` is required. The broker password is the Compose file secret `mqtt_password`: the host file `MQTT_PASSWORD_HOST_FILE` (default `/srv/neurio-recorder/mqtt_password`) is mounted read-only at `/run/secrets/mqtt_password`.
+`compose.mqtt.yml` in this repository documents the service: `SOURCE_MODE=mqtt`, `MQTT_HOURLY_TOPIC=neurio/hourly/energy`, `MQTT_ACK_TOPIC=neurio/hourly/ack`, and the cloud-ingest variables passed through from the environment. Broker host and port default to `192.168.86.7` and `1883`. `MQTT_USERNAME` is required. The broker password is a file mounted read-only at `/run/secrets/mqtt_password`.
 
-The same `.env` keys as the current production file are interpolated: `PUBLISH_ADDRESS`, `DATA_HOST_PATH`, `BACKUP_HOST_PATH`, `MQTT_BROKER_HOST`, `MQTT_USERNAME`, and `MQTT_PASSWORD_HOST_FILE`.
-
-Startup migrates the live database. Back it up first. The migration drops the raw tables listed above and runs `VACUUM`. Hourly rows, provenance rows, and the sensor row stay.
-
-1. Back up the existing database from the running container:
-
-```sh
-docker compose -f compose.mqtt.yml exec -T neurio-recorder python3 -m neurio_collector backup --db /data/neurio.sqlite --dest /backups/neurio-YYYYmmddTHHMMSSZ.sqlite
-docker compose -f compose.mqtt.yml exec -T neurio-recorder python3 -m neurio_collector verify-backup --src /backups/neurio-YYYYmmddTHHMMSSZ.sqlite
-```
-
-Take that backup with the current image if you still need the raw tables. `verify-backup` on this version accepts schema versions 1, 2, 3, and 4, and it does not migrate the file it checks. Starting this version is what migrates the live database.
-
-2. Create the data and backup directories if they are not already there, and give uid 10001 write access (`chown 10001:10001`, mode such as `0750`).
-3. Create the password file, mode `0600`, containing only the broker password.
-4. In `.env`, set `PUBLISH_ADDRESS`, `MQTT_USERNAME`, and any overrides.
-5. Build and start:
-
-```sh
-docker compose -f compose.mqtt.yml up -d --build
-docker compose -f compose.mqtt.yml exec -T neurio-recorder python3 -m neurio_collector check-config
-```
+Startup migrates the live database. `scripts/deploy.sh` backs it up first. The migration drops the raw tables listed above and runs `VACUUM`. Hourly rows, provenance rows, and the sensor row stay. `verify-backup` accepts schema versions 1, 2, 3, and 4, and it does not migrate the file it checks.
 
 `/healthz` means the process is up. `device_fresh` is the hourly-message check. A full disk is reported on `/readyz` and does not delete hourly rows.
-
-If a backup timer still points `NEURIO_COMPOSE_FILE` at `compose.yml`, point it at `compose.mqtt.yml`. The example unit and the default in `deploy/online-backup.py` already do.
-
-For a repeatable deploy on the CT105 Docker host (`docker.lan`, `192.168.86.5`) with backups, health checks, and automatic image rollback, see [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Backup and restore
 
