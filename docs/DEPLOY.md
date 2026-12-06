@@ -24,7 +24,7 @@ The script does not depend on the current working directory. A later run can use
 
 ## What it does
 
-1. Uses the newest `/opt/neurio-recorder/source-*` directory that contains a `Dockerfile`. `--help` lists `CURRENT_SOURCE`, but the script sets `CURRENT_SOURCE=""` before that lookup, so a value in the environment is not used.
+1. Uses `CURRENT_SOURCE` when that is set to an existing directory. Otherwise it uses the newest `/opt/neurio-recorder/source-*` directory that contains a `Dockerfile`.
 2. Reads the live schema from `GET /api/v1/status`. If that request fails and the database file exists, it reads `schema_version` in read-only mode and does not migrate it. If the database exists and neither read works, the script stops.
 3. Fetches the commit into `/opt/neurio-recorder/source-<sha>` from a GitHub tarball, with a shallow `git fetch` of that commit if the tarball fails. `SOURCE_TARBALL` or `GIT_CLONE` replaces that download. An existing complete tree for the same commit is reused and is not deleted.
 4. Tags `neurio-lan-collector:local` as `neurio-lan-collector:rollback` and `neurio-lan-collector:pre-<sha>`. There is no deploy without a `:local` image to roll back to.
@@ -79,7 +79,7 @@ Database restore is not applied. Never `compose down -v`. Never delete backups.
 | `GITHUB_TOKEN` or `GH_TOKEN` | optional; sent only as a curl `Authorization` header |
 | `GIT_CLONE` | optional existing git checkout |
 | `SOURCE_TARBALL` | optional archive of the commit |
-| `CURRENT_SOURCE` | listed in `--help`; cleared before the lookup, so the newest `$APP_DIR/source-*` is used |
+| `CURRENT_SOURCE` | optional existing directory; otherwise the newest `$APP_DIR/source-*` |
 | `DOCKHAND_URL` | `http://127.0.0.1:36474` |
 | `DOCKHAND_TOKEN_FILE` | `/root/.dockhand-token` |
 | `DOCKHAND_ENV_ID` | `1` |

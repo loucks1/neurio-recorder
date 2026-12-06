@@ -133,7 +133,6 @@ fi
 
 SHA=""
 NEW_SOURCE=""
-CURRENT_SOURCE=""
 DB_BACKUP_PATH=""
 DB_BACKUP_SHA256=""
 SRC_TAR_PATH=""
@@ -152,7 +151,6 @@ LAST_HEALTH_ERROR=""
 DEPLOY_RESULT="(not run)"
 ERROR=""
 CLEANUP_PATHS=()
-PHASE="prepare"
 
 need_cmd() {
   command -v "$1" >/dev/null 2>&1 || die "required command not found: $1"
@@ -883,7 +881,6 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
 fi
 
 # From here a failure leaves the new image tagged :local, so roll it back.
-PHASE="live"
 RECREATED=1
 dockhand_redeploy || die "Dockhand redeploy failed"
 

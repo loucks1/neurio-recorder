@@ -324,6 +324,20 @@ class DeployScriptTests(unittest.TestCase):
         self._assert_backup_artifacts(result)
         self._assert_safe_docker(result)
         self._assert_image_tags(result, rolled_back=False)
+        self.assertIn(f"current source: {result.paths['old']}", result.output)
+        self.assertNotIn("using newest source directory", result.output)
+
+    def test_current_source_wins_over_a_newer_tree(self):
+        result = self._deploy("same", decoy_newer=True)
+        self.assertEqual(result.returncode, 0, result.output)
+        self.assertIn(f"current source: {result.paths['old']}", result.output)
+        self.assertNotIn("using newest source directory", result.output)
+        self._assert_backup_artifacts(result)
+        archive = result.paths["backups"] / f"src.pre-{SHA}.tgz"
+        with tarfile.open(fileobj=io.BytesIO(self._read_bytes(archive)), mode="r:gz") as tar:
+            names = tar.getnames()
+        self.assertTrue(any(name.endswith("readme.txt") for name in names))
+        self.assertFalse(any(name.endswith("newer-only.txt") for name in names))
 
     def test_newer_schema_deploys(self):
         result = self._deploy("upgrade", wrapped=False)
@@ -415,6 +429,7 @@ class DeployScriptTests(unittest.TestCase):
         dry_run=False,
         extra_tags=(),
         previous_schema=None,
+        decoy_newer=False,
     ):
         tmp = Path(tempfile.mkdtemp(prefix="neurio-deploy-"))
         self.addCleanup(lambda: subprocess.run(
@@ -453,6 +468,14 @@ class DeployScriptTests(unittest.TestCase):
             ]) + "\n",
             encoding="utf-8",
         )
+        if decoy_newer:
+            newer = app / "source-newer"
+            newer.mkdir()
+            (newer / "Dockerfile").write_text("FROM scratch\n", encoding="utf-8")
+            (newer / "newer-only.txt").write_text("do-not-archive-this-tree\n", encoding="utf-8")
+            now = time.time()
+            os.utime(old, (now - 100, now - 100))
+            os.utime(newer, (now + 100, now + 100))
         tarball = tmp / "src.tgz"
         self._tarball(tarball, wrapped)
 
